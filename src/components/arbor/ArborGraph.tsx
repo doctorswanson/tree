@@ -1,16 +1,15 @@
-import { useMemo, useCallback, useState, useEffect, useRef } from 'react'
+import { useMemo, useCallback, useState, useEffect } from 'react'
 import {
   ReactFlow,
   ReactFlowProvider,
   Background,
   Controls,
-  ControlButton,
   useReactFlow,
   type Node as RFNode,
   type OnMove,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { ChevronRight, X, Maximize2, Minimize2 } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import type { BoughState } from '@/engine/types'
 import { buildArborGraph, type ArborNodeData } from './layout'
 import { chainFromArborData, edgeInChain, inChain, type FocusChain } from './focusChain'
@@ -19,12 +18,20 @@ import RootNode from './nodes/RootNode'
 import BoughNode from './nodes/BoughNode'
 import BranchNode from './nodes/BranchNode'
 import SkillNode from './nodes/SkillNode'
+import BoughLanes from './nodes/BoughLanes'
+import FlowEdge from './edges/FlowEdge'
+import ArborHelp from './ArborHelp'
 
 const nodeTypes = {
   rootNode: RootNode,
   boughNode: BoughNode,
   branchNode: BranchNode,
   skillNode: SkillNode,
+  boughLanes: BoughLanes,
+}
+
+const edgeTypes = {
+  flowEdge: FlowEdge,
 }
 
 export type ArborSelection = { kind: 'node'; id: string } | { kind: 'bough'; id: string } | null
@@ -36,6 +43,7 @@ interface Props {
 }
 
 function rfNodeInChain(n: RFNode<ArborNodeData>, chain: FocusChain): boolean {
+  if (n.data.kind === 'boughLanes') return false
   if (n.data.kind === 'root') return true
   if (n.data.kind === 'bough') return inChain('bough', { boughId: n.data.bough.id }, chain)
   if (n.data.kind === 'branch') return inChain('branch', { boughId: n.data.branch.boughId, branchId: n.data.branch.id }, chain)
@@ -44,6 +52,7 @@ function rfNodeInChain(n: RFNode<ArborNodeData>, chain: FocusChain): boolean {
 
 function describeFocusData(data: ArborNodeData | null): string | null {
   if (!data) return null
+  if (data.kind === 'boughLanes') return null
   if (data.kind === 'root') return 'the arbor — your whole tree'
   if (data.kind === 'bough') return `${data.bough.name} — ${data.bough.focusState} · ${data.bough.totalXP} xp`
   if (data.kind === 'branch') return `${data.branch.name} branch — ${data.branch.layer}`
@@ -55,20 +64,7 @@ function ArborGraphInner({ boughs, selection, onSelect }: Props) {
   const { nodes, edges } = useMemo(() => buildArborGraph(boughs), [boughs])
   const [hoveredData, setHoveredData] = useState<ArborNodeData | null>(null)
   const [zoom, setZoom] = useState(1)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const { fitView } = useReactFlow()
-
-  useEffect(() => {
-    const handler = () => setIsFullscreen(document.fullscreenElement === containerRef.current)
-    document.addEventListener('fullscreenchange', handler)
-    return () => document.removeEventListener('fullscreenchange', handler)
-  }, [])
-
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) document.exitFullscreen()
-    else containerRef.current?.requestFullscreen()
-  }, [])
+  const { fitView, zoomIn, zoomOut } = useReactFlow()
 
   const nodeLookup = useMemo(() => {
     const map: Record<string, { boughId: string; branchId: string; name: string }> = {}
@@ -120,40 +116,51 @@ function ArborGraphInner({ boughs, selection, onSelect }: Props) {
             ? branchFocusLookup[d.branchId] ?? 'available'
             : nodeFocusLookup[d.nodeId] ?? 'locked'
 
-      let opacity = EDGE_BASE_OPACITY[fs]
-      let strokeWidth = 1.8
+      // Root→bough spokes are the tree's permanent skeleton (only 13 of
+      // them) — keep them bold and color-coded at all times, like the
+      // reference mock, instead of fading them down with focus-state the
+      // way the much denser branch/leaf edges need to for declutter.
+      const isSpoke = d?.kind === 'root-bough'
+      let opacity = isSpoke ? 0.6 : EDGE_BASE_OPACITY[fs]
+      let strokeWidth = isSpoke ? 2.2 : 1.8
       let isInChain = false
 
       if (effectiveChain) {
         if (edgeInChain(edge, effectiveChain)) {
-          opacity = 0.85
-          strokeWidth = 3
+          opacity = 0.9
+          strokeWidth = isSpoke ? 3.4 : 3
           isInChain = true
         } else {
-          opacity = Math.min(opacity, 0.05)
+          opacity = isSpoke ? 0.3 : Math.min(opacity, 0.05)
         }
       }
       if (zoomedOut) opacity = Math.max(opacity, ZOOM_REVEAL_FLOOR)
 
+      // Only a deliberate click (not hover-preview) triggers FlowEdge's
+      // one-shot "draw" sweep — see FlowEdge.tsx for why.
+      const isSelected = !!selectionChain && edgeInChain(edge, selectionChain)
       const color = (edge.style as { stroke?: string } | undefined)?.stroke ?? '#39ff8a'
 
       return {
         ...edge,
-        className: isInChain ? 'arbor-edge-flow' : undefined,
+        data: { ...edge.data, isSelected } as typeof edge.data & { isSelected: boolean },
         style: {
           ...edge.style,
           strokeOpacity: opacity,
           strokeWidth,
           strokeDasharray: isInChain ? '1 7' : '1 5',
           filter: isInChain ? `drop-shadow(0 0 6px ${color})` : undefined,
+          vectorEffect: 'non-scaling-stroke' as const,
+          transition: 'stroke-opacity 250ms ease-in-out, stroke-width 250ms ease-in-out, filter 250ms ease-in-out',
         },
       }
     })
-  }, [edges, effectiveChain, zoomedOut, boughFocusLookup, branchFocusLookup, nodeFocusLookup])
+  }, [edges, effectiveChain, selectionChain, zoomedOut, boughFocusLookup, branchFocusLookup, nodeFocusLookup])
 
   const styledNodes = useMemo(() => {
     if (!effectiveChain) return nodes
     return nodes.map((n) => {
+      if (n.data.kind === 'boughLanes') return n
       if (n.data.kind === 'root') return n
       const dim = !rfNodeInChain(n, effectiveChain)
       return { ...n, data: { ...n.data, dim } }
@@ -176,32 +183,40 @@ function ArborGraphInner({ boughs, selection, onSelect }: Props) {
   const handleNodeMouseLeave = useCallback(() => setHoveredData(null), [])
   const handleMove: OnMove = useCallback((_, viewport) => setZoom(viewport.zoom), [])
 
-  // Drill into a bough on select; recenter on the full graph when cleared.
+  // Drill into a bough on select; otherwise frame just the root + bough ring
+  // (the categorical "overview" level) rather than the entire 180-leaf
+  // graph — fitting everything forces a tiny zoom that makes the whole tree
+  // look faint and indistinct. Branches/leaves are still there, just outside
+  // the default frame until you zoom or drill into a bough.
   useEffect(() => {
     if (selection?.kind === 'bough') {
       const ids = ['root', `bough-${selection.id}`, ...nodes.filter((n) => rfNodeInChain(n, { boughId: selection.id })).map((n) => n.id)]
       fitView({ nodes: ids.map((id) => ({ id })), duration: 500, padding: 0.25, maxZoom: 1 })
     } else if (selection === null) {
-      fitView({ duration: 500, padding: 0.12 })
+      const ids = ['root', ...boughs.map((b) => `bough-${b.id}`)]
+      fitView({ nodes: ids.map((id) => ({ id })), duration: 500, padding: 0.3 })
     }
-  }, [selection, fitView, nodes])
+  }, [selection, fitView, nodes, boughs])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') onSelect(null)
+      else if (e.key === '+' || e.key === '=') zoomIn({ duration: 200 })
+      else if (e.key === '-' || e.key === '_') zoomOut({ duration: 200 })
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onSelect])
+  }, [onSelect, zoomIn, zoomOut])
 
   const previewText = describeFocusData(hoveredData) ?? (selection?.kind === 'bough' ? describeFocusData({ kind: 'bough', bough: boughLookup[selection.id] }) : null)
 
   return (
-    <div ref={containerRef} className="relative w-full h-full bg-grid">
+    <div className="relative w-full h-full bg-grid">
       <ReactFlow
         nodes={styledNodes}
         edges={styledEdges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
         onNodeMouseEnter={handleNodeMouseEnter}
@@ -212,17 +227,12 @@ function ArborGraphInner({ boughs, selection, onSelect }: Props) {
         edgesFocusable={false}
         edgesReconnectable={false}
         elementsSelectable
-        fitView
-        minZoom={0.04}
+        minZoom={0.15}
         maxZoom={1.5}
         proOptions={{ hideAttribution: true }}
       >
         <Background color="#1c2630" gap={32} size={1} />
-        <Controls showInteractive={false}>
-          <ControlButton onClick={toggleFullscreen} title={isFullscreen ? 'exit fullscreen' : 'fullscreen'}>
-            {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-          </ControlButton>
-        </Controls>
+        <Controls showInteractive={false} />
       </ReactFlow>
 
       {/* Breadcrumb / back-out control */}
@@ -280,6 +290,8 @@ function ArborGraphInner({ boughs, selection, onSelect }: Props) {
       <p className="absolute bottom-3 left-3 font-mono text-[10px] text-meta pointer-events-none select-none">
         hover a node to trace its path · click empty space or press Esc to reset
       </p>
+
+      <ArborHelp boughs={boughs} />
     </div>
   )
 }

@@ -4,9 +4,10 @@ import type { ArborSelection } from '@/components/arbor/ArborGraph'
 interface Props {
   state: CharacterState
   selection: ArborSelection
+  onSelectBough: (boughId: string) => void
 }
 
-export default function LeftSidebar({ state, selection }: Props) {
+export default function LeftSidebar({ state, selection, onSelectBough }: Props) {
   const focusBoughId =
     selection?.kind === 'bough' ? selection.id : selection?.kind === 'node' ? state.nodes[selection.id]?.boughId ?? null : null
   const focusBough = focusBoughId ? state.boughs.find((b) => b.id === focusBoughId) : null
@@ -67,7 +68,13 @@ export default function LeftSidebar({ state, selection }: Props) {
             const isFocused = bough.id === focusBoughId
             const dimmed = focusBoughId !== null && !isFocused
             return (
-              <div key={bough.id} className="transition-opacity duration-300" style={{ opacity: dimmed ? 0.4 : 1 }}>
+              <button
+                key={bough.id}
+                className="block w-full text-left rounded-md p-1 -m-1 transition-all duration-300 hover:bg-white/5"
+                style={{ opacity: dimmed ? 0.4 : 1, boxShadow: isFocused ? `0 0 0 1px ${bough.color}55 inset` : undefined }}
+                onClick={() => onSelectBough(bough.id)}
+                title={`filter the arbor to ${bough.name}`}
+              >
                 <div className="flex items-center justify-between font-mono text-[11px] mb-1">
                   <span className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-sm shrink-0" style={{ backgroundColor: bough.color, boxShadow: `0 0 4px ${bough.color}` }} />
@@ -81,7 +88,7 @@ export default function LeftSidebar({ state, selection }: Props) {
                     style={{ width: `${pct}%`, backgroundColor: bough.color }}
                   />
                 </div>
-              </div>
+              </button>
             )
           })}
         </div>

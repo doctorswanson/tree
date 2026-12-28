@@ -133,13 +133,13 @@ export default function RightPanel({ state, selection, onLogNode }: Props) {
           </span>
         </div>
         <div className="flex items-center justify-between">
-          <span className="font-mono text-xs text-meta">rank</span>
+          <span className="font-mono text-xs text-meta" title={node.repeatable ? 'Rank rises as you log XP — rank 3 is maxed.' : "One-time skills don't rank up; they're marked achieved instead."}>rank</span>
           <span className={`rank-${node.rank}`}>{node.achieved ? 'achieved' : `rank ${node.rank}`}</span>
         </div>
         {node.repeatable && (
           <>
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-meta">xp</span>
+              <span className="font-mono text-xs text-meta" title="Total XP earned on this node from all logged entries.">xp</span>
               <span className="font-mono text-xs text-starlight">{node.xp}</span>
             </div>
             {next && (
@@ -151,7 +151,7 @@ export default function RightPanel({ state, selection, onLogNode }: Props) {
           </>
         )}
         <div className="flex items-center justify-between">
-          <span className="font-mono text-xs text-meta">logged</span>
+          <span className="font-mono text-xs text-meta" title="Number of times you've logged work against this node.">logged</span>
           <span className="font-mono text-xs text-starlight">{node.logCount}×</span>
         </div>
         {node.lastLoggedAt && (

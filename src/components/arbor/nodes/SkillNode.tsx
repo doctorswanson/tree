@@ -1,5 +1,5 @@
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react'
-import { Award, Check } from 'lucide-react'
+import { Award, Check, Lock } from 'lucide-react'
 import type { NodeState } from '@/engine/types'
 import { FOCUS_OPACITY, DIM_MULTIPLIER } from '../visual'
 import { BOUGH_ICONS } from '../boughIcons'
@@ -17,7 +17,10 @@ export default function SkillNode({ data, selected }: NodeProps<Node<Data>>) {
   const started = node.logCount > 0 || node.achieved
   const baseOpacity = FOCUS_OPACITY[node.focusState]
   const opacity = dim ? baseOpacity * DIM_MULTIPLIER : baseOpacity
-  const Icon = node.repeatable ? BOUGH_ICONS[node.boughId] : Award
+  // Locked children always read as a padlock — a category icon at low
+  // opacity doesn't communicate "locked" at a glance. Unlocked nodes keep
+  // showing their category/achievement icon.
+  const Icon = node.focusState === 'locked' ? Lock : node.repeatable ? BOUGH_ICONS[node.boughId] : Award
 
   const stroke = active ? boughColor : node.focusState === 'available' ? `${boughColor}88` : `${boughColor}45`
   const glow = dim
@@ -44,11 +47,11 @@ export default function SkillNode({ data, selected }: NodeProps<Node<Data>>) {
       style={{ opacity }}
       title={tooltip}
     >
-      <Handle type="target" position={Position.Top} style={{ opacity: 0 }} />
       <div
         className="relative flex items-center justify-center transition-transform group-hover:scale-110"
         style={{ width: SIZE, height: SIZE }}
       >
+        <Handle type="target" position={Position.Top} style={{ opacity: 0, top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }} />
         <Hex
           size={SIZE}
           fill={`${boughColor}${FILL_ALPHA[node.rank]}`}

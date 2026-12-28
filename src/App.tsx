@@ -40,7 +40,11 @@ export default function App() {
       ) : (
         <>
           <div className="flex-1 flex min-h-0">
-            <LeftSidebar state={state} selection={selection} />
+            <LeftSidebar
+              state={state}
+              selection={selection}
+              onSelectBough={(id) => setSelection((prev) => (prev?.kind === 'bough' && prev.id === id ? null : { kind: 'bough', id }))}
+            />
             {tab === 'arbor' ? (
               <ArborGraph boughs={state.boughs} selection={selection} onSelect={setSelection} />
             ) : (
